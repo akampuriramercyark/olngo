@@ -1,0 +1,23 @@
+# Only static/ is published (vercel.json -> outputDirectory). Everything else in
+# this repo is the TanStack app and local tooling, so keep it out of the upload.
+node_modules
+src
+dist
+.tanstack
+.run
+.vercel
+static-build
+scripts
+server.ts
+server-test.ts
+serve.ts
+vercel-entry.ts
+vite.config.ts
+tsconfig.json
+bun.lock
+build-vercel.sh
+go-live.sh
+publish.sh
+serve.sh
+SITE.md
+README.md
