@@ -10,6 +10,7 @@
  * Restart it with ./serve.sh (which frees port 3000 first).
  */
 import { neon } from "@neondatabase/serverless";
+import { createHash, timingSafeEqual } from "node:crypto";
 
 const PORT = 3000;
 const HOST = "0.0.0.0";
@@ -94,6 +95,77 @@ async function submitEnquiry(
   return { ok: true };
 }
 
+/* ---------------------------------------------------------- admin inbox --- */
+
+/**
+ * The enquiries inbox behind /admin. The password comes from ADMIN_PASSWORD
+ * and is compared in constant time; a wrong or missing password gets a 401
+ * with an empty body, so nothing about the rows (or the password) leaks.
+ */
+const ADMIN_LIST_LIMIT = 500;
+
+function passwordMatches(given: unknown): boolean {
+  const expected = process.env.ADMIN_PASSWORD;
+  if (!expected || typeof given !== "string" || given.length === 0) return false;
+  const a = createHash("sha256").update(given, "utf8").digest();
+  const b = createHash("sha256").update(expected, "utf8").digest();
+  return timingSafeEqual(a, b);
+}
+
+const empty = (status: number, headers: Record<string, string> = {}) =>
+  new Response(null, { status, headers: { "Cache-Control": "no-store", ...headers } });
+
+async function adminRequest(req: Request): Promise<Response> {
+  if (req.method !== "POST") return empty(405);
+
+  let input: { password?: unknown; action?: unknown; id?: unknown } | null;
+  try {
+    input = (await req.json()) as typeof input;
+  } catch {
+    return empty(400);
+  }
+  if (!input || typeof input !== "object") return empty(400);
+
+  if (!passwordMatches(input.password)) {
+    // Slow a guesser down a little; say nothing about why it failed.
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    return empty(401);
+  }
+
+  try {
+    const url = process.env.DATABASE_URL;
+    if (!url) throw new Error("DATABASE_URL is not set");
+    const db = neon(url);
+
+    if (input.action === "delete") {
+      const id = Number(input.id);
+      if (!Number.isSafeInteger(id) || id <= 0) return empty(400);
+      const rows = await db`delete from enquiries where id = ${id} returning id`;
+      return Response.json(
+        { ok: true, deleted: rows.length > 0 ? id : null },
+        { headers: { "Cache-Control": "no-store" } },
+      );
+    }
+
+    if (input.action === "list") {
+      const rows = await db`select id, form, name, email, phone, country,
+          organisation, topic, message, source_path, created_at
+        from enquiries
+        order by created_at desc, id desc
+        limit ${ADMIN_LIST_LIMIT}`;
+      return Response.json(
+        { ok: true, enquiries: rows },
+        { headers: { "Cache-Control": "no-store" } },
+      );
+    }
+
+    return empty(400);
+  } catch (error) {
+    console.error("admin inbox failed:", error);
+    return empty(500);
+  }
+}
+
 /* ---------------------------------------------------------------- server --- */
 
 const TYPES: Record<string, string> = {
@@ -144,6 +216,8 @@ Bun.serve({
   async fetch(req) {
     const { pathname } = new URL(req.url);
     const method = req.method;
+
+    if (pathname === "/api/admin") return adminRequest(req);
 
     if (pathname === "/api/enquiry") {
       if (method !== "POST") return new Response("Method not allowed", { status: 405 });

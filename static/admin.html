@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Enquiries — OLNGO</title>
+<meta name="robots" content="noindex, nofollow"/>
+<meta name="theme-color" content="#0b0b0b"/>
+<link rel="stylesheet" href="/assets/app.css"/>
+<link rel="icon" type="image/png" sizes="32x32" href="/brand/favicon-32.png"/>
+<link rel="apple-touch-icon" sizes="180x180" href="/brand/apple-touch-icon.png"/>
+</head>
+<body class="bg-sand-50 text-ink-800">
+<header class="border-b border-sand-200 bg-sand-50/95">
+  <div aria-hidden="true" class="h-[3px] bg-[linear-gradient(90deg,var(--color-brand-600)_0%,var(--color-brand-600)_42%,var(--color-clay-500)_42%,var(--color-clay-500)_76%,var(--color-crimson-500)_76%,var(--color-crimson-500)_100%)]"></div>
+  <div class="mx-auto w-full max-w-6xl px-5 sm:px-8 flex items-center justify-between gap-6 py-3.5">
+    <a aria-label="OLNGO home" href="/" class="shrink-0">
+      <span class="inline-flex items-center gap-3 text-ink-950">
+        <img src="/brand/emblem-96.png" alt="" aria-hidden="true" width="40" height="40" class="shrink-0 select-none rounded-full" decoding="async"/>
+        <span class="flex flex-col leading-none">
+          <span class="font-display font-semibold tracking-tight" style="font-size:20px">OLNGO</span>
+          <span class="mt-1.5 font-medium uppercase tracking-[0.2em] text-ink-500" style="font-size:8px">Uganda &amp; Malawi</span>
+        </span>
+      </span>
+    </a>
+    <a href="/" class="rounded-full border border-ink-900/20 px-4 py-2 text-sm font-semibold text-ink-900 transition hover:bg-sand-100">Back to site</a>
+  </div>
+</header>
+
+<main id="main" class="mx-auto w-full max-w-4xl px-5 sm:px-8 py-12 sm:py-16">
+  <p class="text-[0.68rem] font-semibold uppercase tracking-[0.22em] text-brand-700">Enquiries</p>
+  <h1 class="mt-4 text-4xl font-semibold leading-[1.05] tracking-tight text-ink-950 sm:text-5xl">Enquiries inbox</h1>
+  <p class="mt-5 max-w-2xl text-lg leading-relaxed text-ink-600">Every message sent through the contact, partner and sponsor forms, newest first.</p>
+
+  <!-- Sign in ------------------------------------------------------------ -->
+  <section id="signin" class="mt-10 rounded-2xl border border-sand-200 bg-white p-6 shadow-[0_1px_2px_rgba(16,42,56,0.04)]">
+    <h2 class="text-2xl font-semibold tracking-tight text-ink-950">Password</h2>
+    <p class="mt-3 text-sm leading-relaxed text-ink-600">This page is for OLNGO's office team. Enter the enquiries password to read the inbox.</p>
+    <form id="signin-form" class="mt-6" novalidate>
+      <label for="password" class="text-sm font-medium text-ink-800">Password</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" required
+             class="mt-1.5 w-full rounded-lg border border-sand-300 bg-white px-3.5 py-2.5 text-sm text-ink-900 placeholder:text-ink-400"/>
+      <div class="mt-5 flex flex-wrap items-center gap-3">
+        <button id="signin-button" type="submit"
+                class="inline-flex items-center justify-center rounded-full bg-brand-700 px-6 py-3 text-sm font-semibold text-white transition hover:bg-brand-600 disabled:cursor-not-allowed disabled:bg-ink-900/20 disabled:text-ink-700">Open inbox</button>
+        <p id="signin-status" role="status" aria-live="polite" class="text-sm font-medium text-clay-600"></p>
+      </div>
+    </form>
+  </section>
+
+  <!-- Inbox -------------------------------------------------------------- -->
+  <section id="inbox" hidden>
+    <div class="mt-10 flex flex-wrap items-center justify-between gap-3">
+      <p id="count" class="text-sm font-semibold text-ink-800"></p>
+      <div class="flex items-center gap-3">
+        <button id="refresh" type="button" class="rounded-full border border-ink-900/20 px-4 py-2 text-sm font-semibold text-ink-900 transition hover:bg-sand-100">Refresh</button>
+        <button id="signout" type="button" class="rounded-full border border-ink-900/20 px-4 py-2 text-sm font-semibold text-ink-900 transition hover:bg-sand-100">Sign out</button>
+      </div>
+    </div>
+    <p id="inbox-status" role="status" aria-live="polite" class="mt-4 text-sm font-medium text-clay-600"></p>
+    <ul id="rows" class="mt-6 grid gap-4"></ul>
+    <p id="empty" hidden class="mt-6 rounded-2xl border border-sand-200 bg-white p-6 text-sm leading-relaxed text-ink-600">No enquiries yet.</p>
+  </section>
+</main>
+
+<script>
+(function () {
+  "use strict";
+
+  var password = "";
+  var signinForm = document.getElementById("signin-form");
+  var signinStatus = document.getElementById("signin-status");
+  var signinButton = document.getElementById("signin-button");
+  var passwordInput = document.getElementById("password");
+  var signinSection = document.getElementById("signin");
+  var inbox = document.getElementById("inbox");
+  var rowsEl = document.getElementById("rows");
+  var countEl = document.getElementById("count");
+  var emptyEl = document.getElementById("empty");
+  var inboxStatus = document.getElementById("inbox-status");
+
+  function post(body) {
+    return fetch("/api/admin", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      cache: "no-store",
+      body: JSON.stringify(body)
+    });
+  }
+
+  function el(tag, className, text) {
+    var node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function formatDate(value) {
+    var date = new Date(value);
+    if (isNaN(date.getTime())) return "";
+    return date.toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
+  }
+
+  function metaLine(item) {
+    var bits = [];
+    if (item.topic) bits.push(item.topic);
+    if (item.organisation) bits.push(item.organisation);
+    if (item.country) bits.push(item.country);
+    if (item.phone) bits.push(item.phone);
+    if (item.source_path) bits.push(item.source_path);
+    return bits.join(" · ");
+  }
+
+  function row(item) {
+    var li = el("li", "rounded-2xl border border-sand-200 bg-white p-6 shadow-[0_1px_2px_rgba(16,42,56,0.04)]");
+
+    var top = el("div", "flex flex-wrap items-start justify-between gap-3");
+    var left = el("div", "");
+    var badge = el("span", "inline-flex rounded-full bg-brand-50 px-3 py-1 text-[0.68rem] font-semibold uppercase tracking-[0.22em] text-brand-700", String(item.form || "enquiry"));
+    var name = el("p", "mt-2 text-lg font-semibold tracking-tight text-ink-950", item.name || "(no name)");
+    var email = el("a", "mt-1 block break-words text-sm font-semibold text-brand-700 underline decoration-brand-700/30 decoration-2 underline-offset-4 hover:decoration-brand-700", item.email || "");
+    email.href = "mailto:" + encodeURIComponent(item.email || "");
+    left.appendChild(badge);
+    left.appendChild(name);
+    left.appendChild(email);
+    top.appendChild(left);
+    top.appendChild(el("p", "text-xs font-medium text-ink-500", formatDate(item.created_at)));
+    li.appendChild(top);
+
+    var message = el("p", "mt-4 text-sm leading-relaxed text-ink-700", item.message || "");
+    message.style.whiteSpace = "pre-wrap";
+    message.style.overflowWrap = "anywhere";
+    li.appendChild(message);
+
+    var meta = metaLine(item);
+    if (meta) li.appendChild(el("p", "mt-3 text-xs leading-relaxed text-ink-500", meta));
+
+    var actions = el("div", "mt-5 flex items-center justify-end border-t border-sand-200 pt-4");
+    var del = el("button", "rounded-full border border-clay-500/40 px-4 py-2 text-sm font-semibold text-clay-600 transition hover:bg-sand-100", "Delete");
+    del.type = "button";
+    del.addEventListener("click", function () {
+      if (!window.confirm("Delete the enquiry from " + (item.name || "this sender") + "? This cannot be undone.")) return;
+      del.disabled = true;
+      del.textContent = "Deleting…";
+      post({ password: password, action: "delete", id: item.id })
+        .then(function (res) {
+          if (res.status === 401) { signOut("Your session ended. Enter the password again."); return; }
+          if (!res.ok) throw new Error("delete failed");
+          li.remove();
+          updateCount();
+        })
+        .catch(function () {
+          del.disabled = false;
+          del.textContent = "Delete";
+          inboxStatus.textContent = "That enquiry could not be deleted. Try again.";
+        });
+    });
+    actions.appendChild(del);
+    li.appendChild(actions);
+
+    return li;
+  }
+
+  function updateCount() {
+    var n = rowsEl.children.length;
+    countEl.textContent = n === 0 ? "" : n === 1 ? "1 enquiry" : n + " enquiries";
+    emptyEl.hidden = n !== 0;
+  }
+
+  function signOut(message) {
+    password = "";
+    passwordInput.value = "";
+    rowsEl.textContent = "";
+    inbox.hidden = true;
+    signinSection.hidden = false;
+    signinStatus.textContent = message || "";
+    countEl.textContent = "";
+  }
+
+  function load() {
+    inboxStatus.textContent = "";
+    return post({ password: password, action: "list" })
+      .then(function (res) {
+        if (res.status === 401) { signOut("That password was not recognised."); return; }
+        if (!res.ok) throw new Error("list failed");
+        return res.json().then(function (data) {
+          rowsEl.textContent = "";
+          (data.enquiries || []).forEach(function (item) { rowsEl.appendChild(row(item)); });
+          updateCount();
+        });
+      })
+      .catch(function () {
+        inboxStatus.textContent = "The inbox could not be loaded. Try Refresh.";
+      });
+  }
+
+  signinForm.addEventListener("submit", function (event) {
+    event.preventDefault();
+    var given = passwordInput.value;
+    if (!given) { signinStatus.textContent = "Enter the password."; return; }
+    signinButton.disabled = true;
+    signinButton.textContent = "Checking…";
+    signinStatus.textContent = "";
+    password = given;
+    post({ password: password, action: "list" })
+      .then(function (res) {
+        if (res.status === 401) { signOut("That password was not recognised."); return; }
+        if (!res.ok) throw new Error("list failed");
+        return res.json().then(function (data) {
+          signinStatus.textContent = "";
+          signinSection.hidden = true;
+          inbox.hidden = false;
+          rowsEl.textContent = "";
+          (data.enquiries || []).forEach(function (item) { rowsEl.appendChild(row(item)); });
+          updateCount();
+        });
+      })
+      .catch(function () {
+        password = "";
+        signinStatus.textContent = "The inbox could not be loaded. Try again.";
+      })
+      .then(function () {
+        signinButton.disabled = false;
+        signinButton.textContent = "Open inbox";
+      });
+  });
+
+  document.getElementById("refresh").addEventListener("click", load);
+  document.getElementById("signout").addEventListener("click", function () { signOut(""); });
+})();
+</script>
+</body>
+</html>

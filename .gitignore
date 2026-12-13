@@ -21,3 +21,5 @@ node_modules
 src/routeTree.gen.ts
 static-build
 .run
+.vercel
+.env*
